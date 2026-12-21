@@ -7,7 +7,7 @@
 
 Each person answered the items of one side only, the one named in `Lernmodul` (LM or S, the Praktikumsbuch). Their
 score on a scale is the mean of the scale's items they answered, reversed items turned round first; with fewer than
-half of the items answered there is no score. The scales have different ranges (1–6, 0–10, 0–4), so each has a
+half of the items answered there is no score. Items switched off in the survey (never shown) are left out. The scales have different ranges (1–6, 0–10, 0–4), so each has a
 panel of its own. Used in analysis.ipynb.
 """
 
@@ -22,6 +22,7 @@ GROUPS = {"LM": "Lernmodul", "S": "Praktikumsbuch"}     # the answers to `Lernmo
 # same on both sides. Turning round maps x to low + high - x, from the answer labels in the codebook.
 SCALES = {
     # Lernertrag (4 items) and Unterstützung durch das Material (10 items), together; all worded positively.
+    # In t1 the pages with the Unterstützung items are switched off: only Lernertrag is asked.
     "Rehfeldt": {"LM": ["RehfeldtExp", "RehfeldtSkript"], "S": ["PBRefehldtExp", "PBRehfeldtSkript"],
                  "reversed": []},
     # Higher = more engaged. SQ001 (worked through without notes: passive) is reversed. The two interactive items
@@ -30,7 +31,7 @@ SCALES = {
     # Higher = more load. SQ001–003 intrinsic, SQ004–006 extraneous load (both read as load), SQ007–010 germane
     # (understanding improved): reversed.
     "CogLoad": {"LM": ["CogLoadLM"], "S": ["CogLoadPB"], "reversed": ["SQ007", "SQ008", "SQ009", "SQ010"]},
-    # Intrinsic motivation. KIM10–12 (pressure, tension) are reversed.
+    # Intrinsic motivation. KIM10–12 (pressure, tension) are reversed; in t1 they are switched off.
     "KIM": {"LM": ["KIM"], "S": ["PBKIM"], "reversed": ["KIM10", "KIM11", "KIM12"]},
 }
 
@@ -48,15 +49,18 @@ def select(responses: pd.DataFrame, submitted_only: bool = True, versuch: str | 
 
 
 def scale_items(scale: str, side: str, codebook: pd.DataFrame) -> pd.DataFrame:
-    """The scale's items on one side: column, subquestion, reversed, low and high end of the answers."""
+    """The scale's items on one side that the survey asks: column, subquestion, reversed, low and high end of the
+    answers. Items switched off in the survey are left out."""
     spec = SCALES[scale]
     items = codebook[codebook["question"].isin(spec[side])].copy()
+    missing = set(spec["reversed"]) - set(items["subquestion"])     # a typo, not an item switched off
+    if "off" in items:
+        items = items[~items["off"].fillna(False).astype(bool)]
+    if missing or items.empty:
+        raise KeyError(f"{scale}, {side}: {', '.join(sorted(missing)) or 'no items asked'} not in the survey")
     items["reversed"] = items["subquestion"].isin(spec["reversed"])
     items["low"] = items["labels"].map(min)
     items["high"] = items["labels"].map(max)
-    missing = set(spec["reversed"]) - set(items["subquestion"])
-    if missing or items.empty:
-        raise KeyError(f"{scale}, {side}: {', '.join(sorted(missing)) or 'no items'} not in the survey")
     return items[["column", "question", "subquestion", "reversed", "low", "high"]].reset_index(drop=True)
 
 
